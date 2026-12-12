@@ -43,6 +43,41 @@ def test_liveness_analyze_empty_frames():
     assert len(liveness["reasons"]) > 0
 
 
+def test_liveness_session_token_is_single_use(monkeypatch):
+    monkeypatch.setenv("ALETHEIA_REQUIRE_TOKEN", "false")
+    session_response = client.post("/api/v1/liveness/session")
+
+    assert session_response.status_code == 200
+    session = session_response.json()
+    assert isinstance(session["challengeToken"], str)
+    assert session["expiresInSeconds"] == 120
+    another_session = client.post("/api/v1/liveness/session").json()
+    assert another_session["challengeToken"] != session["challengeToken"]
+
+    payload = {
+        "frames": [],
+        "captureEvidence": False,
+        "challengeToken": session["challengeToken"],
+    }
+    first_response = client.post("/api/v1/liveness/analyze", json=payload)
+    replay_response = client.post("/api/v1/liveness/analyze", json=payload)
+
+    assert first_response.status_code == 200
+    assert replay_response.status_code == 409
+    assert "replay" in replay_response.json()["detail"].lower()
+
+
+def test_liveness_token_required_when_configured(monkeypatch):
+    monkeypatch.setenv("ALETHEIA_REQUIRE_TOKEN", "true")
+
+    response = client.post(
+        "/api/v1/liveness/analyze",
+        json={"frames": [], "captureEvidence": False},
+    )
+
+    assert response.status_code == 400
+
+
 def test_liveness_challenge_evaluation():
     engine = AletheiaEngine()
     challenges = ["TURN_LEFT", "TURN_RIGHT", "ZOOM_IN", "BLINK"]

@@ -5,6 +5,8 @@
 export class AletheiaClient {
   constructor(config = {}) {
     this.endpointUrl = config.endpointUrl || '/api/v1/liveness/analyze';
+    this.sessionUrl = config.sessionUrl
+      || this.endpointUrl.replace(/\/analyze\/?(?=([?#]|$))/, '/session');
     this.frameCount = config.frameCount || 6;
     this.intervalMs = config.intervalMs || 250;
     this.captureEvidence = config.captureEvidence ?? true;
@@ -150,13 +152,23 @@ export class AletheiaClient {
       await new Promise(r => setTimeout(r, this.intervalMs));
     }
 
+    const sessionRes = await fetch(this.sessionUrl, { method: 'POST' });
+    if (!sessionRes.ok) {
+      throw new Error(`Error creando sesión Aletheia: ${sessionRes.status}`);
+    }
+    const session = await sessionRes.json();
+    if (!session || typeof session.challengeToken !== 'string') {
+      throw new Error('La respuesta de sesión Aletheia no incluye challengeToken.');
+    }
+
     const res = await fetch(this.endpointUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         frames,
         captureEvidence: this.captureEvidence,
-        challenges
+        challenges,
+        challengeToken: session.challengeToken
       })
     });
 

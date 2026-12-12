@@ -83,6 +83,15 @@ python3 -m uvicorn api.main:app --reload --app-dir server --port 8000
 
 El servidor estará escuchando en `http://localhost:8000`.
 
+Para descargar el modelo YuNet oficial y activar el detector ONNX, ejecuta desde
+la raíz del repositorio:
+
+```bash
+python scripts/download_models.py
+```
+
+El modelo se guarda en `server/models/` y se carga al iniciar el servidor.
+
 ---
 
 ### 🌐 Cliente Web Demo
