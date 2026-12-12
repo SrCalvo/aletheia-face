@@ -47,9 +47,19 @@ class AletheiaEngine:
         score = max(0.0, min(1.0, sharpness_score - freq_penalty))
         return round(float(score), 4)
 
-    def _analyze_motion(self, gray_frames: List[np.ndarray]) -> float:
+    def _analyze_motion(
+        self,
+        gray_frames: List[np.ndarray],
+        face_rois: Optional[List[np.ndarray]] = None,
+    ) -> float:
+        motion_score, _ = self._analyze_motion_details(gray_frames, face_rois or [])
+        return motion_score
+
+    def _analyze_motion_details(
+        self, gray_frames: List[np.ndarray], face_rois: List[np.ndarray]
+    ) -> Tuple[float, bool]:
         if len(gray_frames) < 2:
-            return 0.0
+            return 0.0, False
 
         diffs = []
         for i in range(1, len(gray_frames)):
@@ -60,8 +70,34 @@ class AletheiaEngine:
 
         avg_motion = float(np.mean(diffs))
         if avg_motion < 0.8:
-            return round(avg_motion / 2.0, 4)
-        return round(min(avg_motion / 5.0, 1.0), 4)
+            global_motion = round(avg_motion / 2.0, 4)
+        else:
+            global_motion = round(min(avg_motion / 5.0, 1.0), 4)
+
+        aligned_faces = []
+        for face_roi in face_rois:
+            if face_roi is None or face_roi.size == 0:
+                continue
+            aligned = cv2.resize(face_roi, (96, 96), interpolation=cv2.INTER_AREA)
+            aligned_faces.append(cv2.equalizeHist(aligned))
+
+        internal_diffs = []
+        for prev_face, curr_face in zip(aligned_faces, aligned_faces[1:]):
+            diff = cv2.absdiff(prev_face, curr_face)
+            eye_motion = float(np.mean(diff[19:48, :]))
+            mouth_motion = float(np.mean(diff[58:87, :]))
+            face_motion = float(np.mean(diff))
+            internal_diffs.append(
+                (eye_motion + mouth_motion) * 0.35 + face_motion * 0.30
+            )
+
+        internal_face_motion = (
+            float(np.mean(internal_diffs)) if internal_diffs else 0.0
+        )
+        rigid_motion = global_motion > 0.20 and internal_face_motion < 3.0
+        if rigid_motion:
+            return min(global_motion, 0.19), True
+        return global_motion, False
 
     def _analyze_screen_glare(self, face_roi_bgr: np.ndarray) -> float:
         """
@@ -71,23 +107,49 @@ class AletheiaEngine:
         if face_roi_bgr is None or face_roi_bgr.size == 0:
             return 0.0
 
+        height, width = face_roi_bgr.shape[:2]
         hsv = cv2.cvtColor(face_roi_bgr, cv2.COLOR_BGR2HSV)
         s_channel = hsv[:, :, 1]
         v_channel = hsv[:, :, 2]
 
-        # Brillo alto (V > 210) con saturación reducida (S < 50) indica reflejo de pantalla
+        # Los reflejos de gafas suelen concentrarse entre los ojos.
         specular_mask = (v_channel > 210) & (s_channel < 50)
-        total_pixels = float(face_roi_bgr.shape[0] * face_roi_bgr.shape[1])
+        specular_mask[int(height * 0.20) : int(height * 0.50), :] = False
+        total_pixels = float(height * width)
         specular_ratio = float(np.sum(specular_mask)) / max(total_pixels, 1.0)
+        specular_score = min(specular_ratio * 4.0, 1.0)
 
-        # Varianza croma YCrCb para detectar uniformidad no natural de pantalla
         ycrcb = cv2.cvtColor(face_roi_bgr, cv2.COLOR_BGR2YCrCb)
-        cr_var = float(np.var(ycrcb[:, :, 1]))
-        cb_var = float(np.var(ycrcb[:, :, 2]))
+        cr = ycrcb[:, :, 1]
+        cb = ycrcb[:, :, 2]
+        skin_chroma = (cr >= 133) & (cr <= 173) & (cb >= 77) & (cb <= 127)
+        skin_ratio = float(np.mean(skin_chroma))
+        chroma_anomaly = float(np.clip((0.65 - skin_ratio) / 0.55, 0.0, 1.0))
 
-        glare_score = min(specular_ratio * 12.0, 1.0)
-        if cr_var < 15.0 and cb_var < 15.0:
-            glare_score = max(glare_score, 0.38)
+        luminance = cv2.resize(
+            ycrcb[:, :, 0], (64, 64), interpolation=cv2.INTER_AREA
+        ).astype(np.float32)
+        luminance -= float(np.mean(luminance))
+        spectrum = np.fft.fftshift(np.fft.fft2(luminance))
+        magnitude = np.abs(spectrum)
+        yy, xx = np.ogrid[:64, :64]
+        radius = np.sqrt((xx - 32) ** 2 + (yy - 32) ** 2)
+        high_frequency = radius >= 16
+        high_energy = float(np.sum(magnitude[high_frequency] ** 2))
+        total_energy = float(np.sum(magnitude**2))
+        high_frequency_ratio = high_energy / max(total_energy, 1e-8)
+        peak_ratio = float(np.max(magnitude[high_frequency])) / max(
+            float(np.mean(magnitude[high_frequency])), 1e-8
+        )
+        frequency_score = 0.6 * float(
+            np.clip((high_frequency_ratio - 0.20) / 0.35, 0.0, 1.0)
+        ) + 0.4 * float(np.clip((peak_ratio - 8.0) / 12.0, 0.0, 1.0))
+
+        glare_score = (
+            0.12 * specular_score
+            + 0.38 * chroma_anomaly
+            + 0.50 * frequency_score
+        )
 
         return round(float(glare_score), 4)
 
@@ -102,6 +164,7 @@ class AletheiaEngine:
         fx, fy, fw, fh = face_box
         h_img, w_img = full_frame_gray.shape
         img_area = float(h_img * w_img)
+        face_area = float(fw * fh)
 
         edges = cv2.Canny(full_frame_gray, 50, 150)
         contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -110,7 +173,7 @@ class AletheiaEngine:
 
         for cnt in contours:
             area = cv2.contourArea(cnt)
-            if area < img_area * 0.04:
+            if area < max(img_area * 0.002, face_area * 0.08):
                 continue
 
             peri = cv2.arcLength(cnt, True)
@@ -118,11 +181,25 @@ class AletheiaEngine:
 
             if len(approx) == 4 and cv2.isContourConvex(approx):
                 bx, by, bw, bh = cv2.boundingRect(approx)
-                # Comprobar si el contorno engloba la región facial o está contigua
-                if (bx <= fx + 30) and (by <= fy + 30) and (bx + bw >= fx + fw - 30) and (by + bh >= fy + fh - 30):
+                margin_x = max(4, int(fw * 0.05))
+                margin_y = max(4, int(fh * 0.05))
+                if (
+                    bx <= fx + margin_x
+                    and by <= fy + margin_y
+                    and bx + bw >= fx + fw - margin_x
+                    and by + bh >= fy + fh - margin_y
+                    and bw >= fw * 1.05
+                    and bh >= fh * 1.05
+                ):
                     aspect_ratio = float(bw) / float(bh) if bh > 0 else 0.0
                     if 0.4 <= aspect_ratio <= 2.2:
-                        score = min(area / (img_area * 0.65), 1.0)
+                        score = min(
+                            max(
+                                area / (img_area * 0.65),
+                                area / max(face_area * 2.8, 1.0),
+                            ),
+                            1.0,
+                        )
                         if score > max_border_score:
                             max_border_score = score
 
@@ -245,7 +322,9 @@ class AletheiaEngine:
         avg_texture = round(float(np.mean(texture_scores)), 4)
         avg_glare = round(float(np.mean(glare_scores)), 4) if glare_scores else 0.0
         avg_border = round(float(np.mean(border_scores)), 4) if border_scores else 0.0
-        motion_score = self._analyze_motion(gray_frames)
+        motion_score, rigid_motion = self._analyze_motion_details(
+            gray_frames, face_rois_gray
+        )
         in_oval = []
         for box, frame_index in zip(face_boxes, face_frame_indices):
             x, y, width, height = box
@@ -280,9 +359,14 @@ class AletheiaEngine:
             decision = "UNCERTAIN"
 
         # Clasificación de tipo de ataque (attackType)
+        screen_replay = avg_glare > 0.60 or (
+            avg_glare > 0.42 and avg_border > 0.35
+        )
         if decision == "LIVE":
             attack_type = "NONE"
-        elif avg_glare > 0.35 or avg_border > 0.40:
+        elif rigid_motion:
+            attack_type = "PRINTED_PHOTO"
+        elif screen_replay:
             attack_type = "SCREEN_REPLAY"
         elif avg_texture < 0.35:
             attack_type = "PRINTED_PHOTO"
@@ -296,8 +380,10 @@ class AletheiaEngine:
         if decision == "LIVE":
             reasons.append("Verificación exitosa: Rostro real detectado con textura y movimiento consistentes.")
         else:
-            if avg_glare > 0.35:
+            if screen_replay:
                 reasons.append(f"Se detectaron reflejos de luz especulares compatibles con la pantalla de un dispositivo (Nivel: {avg_glare}).")
+            if rigid_motion:
+                reasons.append("Se detectó movimiento rígido (posible fotografía impresa o credencial en movimiento)")
             if avg_border > 0.40:
                 reasons.append(f"Se detectaron bordes rectangulares envolventes compatibles con un marco de pantalla o papel (Nivel: {avg_border}).")
             if avg_texture < 0.35:

@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import numpy as np
+
 # Asegurar que el directorio server/ esté en sys.path para importar los módulos de la API
 SERVER_DIR = Path(__file__).resolve().parents[1] / "server"
 if str(SERVER_DIR) not in sys.path:
@@ -89,6 +91,24 @@ def test_liveness_challenge_evaluation():
 
     assert passed is True
     assert completed == challenges
+
+
+def test_rigidly_moving_printed_face_is_penalized():
+    engine = AletheiaEngine()
+    y, x = np.indices((96, 96))
+    face_roi = ((x * 3 + y * 5) % 200 + 20).astype(np.uint8)
+    gray_frames = []
+    for offset in (20, 45, 70):
+        frame = np.full((180, 240), 15, dtype=np.uint8)
+        frame[40:136, offset : offset + 96] = face_roi
+        gray_frames.append(frame)
+
+    motion_score, rigid_motion = engine._analyze_motion_details(
+        gray_frames, [face_roi, face_roi, face_roi]
+    )
+
+    assert rigid_motion is True
+    assert motion_score < 0.20
 
 
 def test_liveness_challenges_report_failure_without_face():
