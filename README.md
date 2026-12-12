@@ -12,6 +12,13 @@
 
 Su responsabilidad termina al entregar el veredicto de prueba de vida (`LIVE`, `SPOOF`, `UNCERTAIN`) y la evidencia asociada. La autenticación, comparación de identidad y autorización quedan completamente a criterio del desarrollador o sistema que la integre.
 
+## 📚 Documentación
+
+- [Configuración y perfiles](docs/CONFIGURATION.md)
+- [Referencia de API](docs/API_REFERENCE.md)
+- [Guías de integración multiplataforma](docs/INTEGRATION_GUIDES.md)
+- [Arquitectura, procesamiento y ONNX](docs/ARCHITECTURE.md)
+
 ---
 
 ## 🏗️ Arquitectura del Monorrepositorio
@@ -19,9 +26,9 @@ Su responsabilidad termina al entregar el veredicto de prueba de vida (`LIVE`, `
 | Directorio | Descripción |
 | :--- | :--- |
 | `packages/` | Módulos centrales (core, contratos TypeScript, detección de rostros, análisis de textura y movimiento, motor de evidencias y retos). |
-| `sdk/` | SDKs cliente para JavaScript, React, Angular, Vue, Android, iOS y Flutter. |
+| `sdk/` | SDK web de referencia en JavaScript; los directorios React, Angular, Vue, Android, iOS y Flutter están reservados para futuras implementaciones. |
 | `server/` | Servidor de referencia en Python con **FastAPI** y motor de visión por computadora **OpenCV**. |
-| `runtimes/` | Adaptadores de ejecución (Web, ONNX Runtime, LiteRT / TensorFlow Lite, OpenCV, CoreML). |
+| `runtimes/` | Directorios reservados para adaptadores Web, ONNX Runtime, LiteRT / TensorFlow Lite, OpenCV y CoreML. |
 | `examples/` | Aplicaciones de demostración (Vanilla Web, React, Angular). |
 | `tests/` | Suite de pruebas unitarias y de integración automatizadas. |
 | `docs/` | Documentación técnica, diagramas de secuencia y especificaciones del protocolo. |
@@ -93,7 +100,7 @@ Para conectar una aplicación Android en desarrollo running en un dispositivo f�
    ```bash
    adb reverse tcp:8000 tcp:8000
    ```
-3. En tu app Android (`sdk/android`), configura el endpoint de comunicación hacia `http://localhost:8000/api/v1/liveness/analyze`.
+3. En tu aplicación Android, configura el endpoint de comunicación hacia `http://localhost:8000/api/v1/liveness/analyze`.
 
 ---
 
@@ -116,44 +123,61 @@ server/.venv/bin/pytest tests/ -v
 ## 💻 Ejemplo de Uso del SDK en JavaScript
 
 ```javascript
-import { AletheiaClient } from './sdk/javascript/aletheia.js';
+import { AletheiaClient } from '/sdk/aletheia.js';
 
-// Inicializar el cliente Aletheia
 const client = new AletheiaClient({
-  mode: 'hybrid',
   endpointUrl: 'http://localhost:8000/api/v1/liveness/analyze',
-  captureEvidence: true
+  frameCount: 6,
+  intervalMs: 250,
+  captureEvidence: true,
+  showOvalGuide: true,
+  modeProfile: 'active_challenges',
+  activeChallenges: ['BLINK', 'TURN_LEFT']
 });
 
-// Enviar fotogramas capturados de la cámara (Data URL Base64)
-const frames = [frameBase64_1, frameBase64_2];
+const video = document.querySelector('video');
+await client.startCamera(video);
 
 try {
-  const response = await client.analyzeSession(frames);
+  const response = await client.captureAndAnalyze(video);
   console.log('Veredicto:', response.liveness.result); // 'LIVE', 'SPOOF', 'UNCERTAIN'
   console.log('Puntaje:', response.liveness.score);
 } catch (error) {
   console.error('Error al analizar prueba de vida:', error);
+} finally {
+  client.stopCamera();
 }
 ```
 
-### Ejemplo de Respuesta JSON (`/api/v1/liveness/analyze`):
+Consulta [las guías de integración](docs/INTEGRATION_GUIDES.md) para ejemplos de React, Angular, Vue, Laravel, Android, iOS y Flutter.
+
+### Ejemplo de Respuesta JSON (`/api/v1/liveness/analyze`)
+
+Los valores de ejemplo son ilustrativos; `metrics` y `evidence` pueden variar según la solicitud.
+
 ```json
 {
   "sessionId": "session_a1b2c3d4e5",
   "status": "completed",
   "liveness": {
-    "result": "LIVE",
-    "score": 0.895,
+    "result": "UNCERTAIN",
+    "attackType": "UNKNOWN",
+    "score": 0.6234,
     "metrics": {
-      "textureScore": 0.88,
-      "motionScore": 0.913,
-      "faceDetected": true
-    }
+      "textureScore": 0.71,
+      "motionScore": 0.54,
+      "screenGlareScore": 0.12,
+      "borderScore": 0.0,
+      "faceDetected": true,
+      "faceInOval": true,
+      "challengePassed": false,
+      "challengesCompleted": ["BLINK"]
+    },
+    "reasons": ["Puntuación general insuficiente para confirmar presencia de vida real."]
   },
   "evidence": {
-    "referenceImageBase64": "data:image/jpeg;base64,/9j/4AAQSkZJRg...",
-    "timestamp": "2026-03-31T12:00:00.000000+00:00"
+    "referenceImageBase64": "data:image/jpeg;base64,/9j/4AAQSkZJRg...(truncated)",
+    "timestamp": "2026-12-11T12:00:00+00:00"
   }
 }
 ```
