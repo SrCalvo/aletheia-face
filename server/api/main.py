@@ -28,7 +28,7 @@ tags_metadata = [
 app = FastAPI(
     title="Aletheia Face Reference Server",
     description="Servidor de referencia open source para detección de prueba de vida facial (Anti-Spoofing / PAD).",
-    version="0.3.0",
+    version="1.0.0",
     openapi_tags=tags_metadata,
 )
 
@@ -87,8 +87,8 @@ def _consume_session_token(token: str) -> bool:
 def health():
     return {
         "status": "ok",
-        "version": "0.3.0",
-        "engine": f"Aletheia-{engine.detector_backend.upper()}-v0.3.0",
+        "version": "1.0.0",
+        "engine": f"Aletheia-{engine.detector_backend.upper()}-v1.0.0",
     }
 
 

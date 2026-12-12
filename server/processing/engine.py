@@ -10,7 +10,7 @@ class AletheiaEngine:
     """
     Motor de referencia Aletheia Face basado en visión por computadora (OpenCV).
     Compatible 100% con licencia MIT/Apache-2.0.
-    Evolucionado a v0.2.0 con clasificación de tipo de ataque (pantalla, foto impresa, estático).
+    Evolucionado a v1.0.0 con clasificación de tipo de ataque (pantalla, foto impresa, estático).
     """
 
     def __init__(self):

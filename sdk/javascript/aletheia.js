@@ -1,5 +1,5 @@
 /**
- * Aletheia Face - Web SDK v0.1.0
+ * Aletheia Face - Web SDK v1.0.0
  * Licencia: MIT
  */
 export class AletheiaClient {

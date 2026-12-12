@@ -3,7 +3,7 @@
 > *Alétheia* (del griego ἀλήθεια): desocultamiento, quitar el velo a lo falso.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-0.1.0-green.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.0.0-green.svg)](#)
 [![Status](https://img.shields.io/badge/Status-Active--Development-orange.svg)](#)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com/)
