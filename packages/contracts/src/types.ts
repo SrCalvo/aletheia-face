@@ -25,6 +25,12 @@ export interface LivenessMetrics {
   challengePassed?: boolean;
   challengesCompleted?: ChallengeType[];
   faceInOval?: boolean;
+  detectorBackend?: 'onnx' | 'opencv';
+  detectedObjects?: Array<{
+    label: string;
+    confidence: number;
+    box: [number, number, number, number];
+  }>;
 }
 
 export interface AletheiaEvidence {

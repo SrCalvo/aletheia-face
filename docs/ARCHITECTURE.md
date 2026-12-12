@@ -52,6 +52,12 @@ Estas son heurísticas de referencia; dependen de luz, cámara, encuadre y calid
 
 El directorio `runtimes/onnx` es un marcador; no incluye hoy un adaptador ni pesos ONNX. Una extensión mantenible consiste en aislar la detección tras una interfaz (`detect(frame) -> bounding boxes`) y dejar que los analizadores actuales consuman cajas normalizadas. Así, OpenCV Haar puede seguir como opción por defecto y el runtime ONNX ser opcional.
 
+### Activar el adaptador ONNX del servidor
+
+El servidor incluye un adaptador opcional en `server/processing/onnx_detector.py`. Para activarlo, coloca un modelo `.onnx` compatible con YOLO-face o YuNet en `server/models/`; si hay varios, establece `ALETHEIA_ONNX_MODEL` con la ruta del modelo preferido. Las rutas relativas se resuelven desde `server/`. Reinicia el servidor para cargar el modelo. Sin un modelo encontrado, el adaptador devuelve `None` y el motor conserva el detector Haar de OpenCV (`detectorBackend: "opencv"`); cuando carga uno, informa `"onnx"`.
+
+El adaptador admite salidas YOLO habituales, salidas faciales YuNet con cabezas `cls/obj/bbox` identificadas por stride y filas faciales decodificadas de 15 valores. Define opcionalmente `ALETHEIA_ONNX_CLASSES` como nombres separados por comas en el orden de clases del modelo (por ejemplo, `face,cell phone,screen`) para habilitar la clasificación de pantallas/teléfonos. También utiliza los nombres de clase almacenados en metadatos ONNX cuando están disponibles. Los objetos reconocidos se exponen en `metrics.detectedObjects` como elementos con `label`, `confidence` y `box` (`[x, y, ancho, alto]`); el modelo debe incluir esas clases para detectarlos. Un modelo presente pero inválido o con formato de salida no compatible produce un error explícito; el fallback automático cubre la ausencia del archivo, no errores de modelo.
+
 Ejemplo orientativo para OpenCV `FaceDetectorYN` con un archivo YuNet ONNX compatible con tu versión de OpenCV:
 
 ```python
@@ -75,7 +81,7 @@ En una integración real, administra el tamaño de entrada cuando cambie la reso
 
 ### Licencias y distribución
 
-El código de este proyecto se distribuye bajo MIT. Usar un modelo ONNX no cambia automáticamente la licencia del código, pero los pesos, código de terceros y dependencias conservan sus propias licencias. Antes de descargar, empaquetar o distribuir YuNet u otro modelo:
+El código de este proyecto y ONNX Runtime se distribuyen bajo MIT. Usar un modelo ONNX no cambia automáticamente la licencia del código, pero los pesos, código de terceros y demás dependencias conservan sus propias licencias. Antes de descargar, empaquetar o distribuir YuNet u otro modelo:
 
 1. Verifica la licencia de la versión exacta del modelo y sus términos de uso/distribución.
 2. Elige pesos y dependencias compatibles con la distribución deseada (por ejemplo, MIT o Apache-2.0) y conserva sus avisos.

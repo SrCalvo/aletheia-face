@@ -3,6 +3,8 @@ import cv2
 import numpy as np
 from typing import List, Dict, Any, Tuple, Optional
 
+from .onnx_detector import ONNXFaceDetector
+
 
 class AletheiaEngine:
     """
@@ -16,6 +18,8 @@ class AletheiaEngine:
         self.face_cascade = cv2.CascadeClassifier(cascade_path)
         eye_cascade_path = cv2.data.haarcascades + "haarcascade_eye.xml"
         self.eye_cascade = cv2.CascadeClassifier(eye_cascade_path)
+        self.onnx_detector = ONNXFaceDetector.from_environment()
+        self.detector_backend = "onnx" if self.onnx_detector else "opencv"
 
     def _decode_base64_image(self, data_url: str) -> Optional[np.ndarray]:
         try:
@@ -176,6 +180,7 @@ class AletheiaEngine:
         face_frame_sizes = []
         eye_counts = []
         frame_sizes = []
+        detected_objects = []
 
         for b64 in frames_b64:
             img = self._decode_base64_image(b64)
@@ -186,9 +191,13 @@ class AletheiaEngine:
             gray_frames.append(gray)
             frame_sizes.append((img.shape[1], img.shape[0]))
 
-            faces = self.face_cascade.detectMultiScale(
-                gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60)
-            )
+            if self.onnx_detector:
+                faces, objects = self.onnx_detector.detect(img)
+                detected_objects.extend(objects)
+            else:
+                faces = self.face_cascade.detectMultiScale(
+                    gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60)
+                )
             if len(faces) > 0:
                 max_face = max(faces, key=lambda r: r[2] * r[3])
                 x, y, w, h = max_face
@@ -220,6 +229,8 @@ class AletheiaEngine:
                     "faceInOval": False,
                     "challengePassed": challenge_passed,
                     "challengesCompleted": challenges_completed,
+                    "detectorBackend": self.detector_backend,
+                    "detectedObjects": detected_objects,
                 },
                 "reasons": ["No se detectó ningún rostro en la secuencia de imágenes."],
             }
@@ -309,6 +320,8 @@ class AletheiaEngine:
                 "faceInOval": face_in_oval,
                 "challengePassed": challenge_passed,
                 "challengesCompleted": challenges_completed,
+                "detectorBackend": self.detector_backend,
+                "detectedObjects": detected_objects,
             },
             "reasons": reasons,
         }
