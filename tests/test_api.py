@@ -22,7 +22,7 @@ def test_health_endpoint():
 
 
 def test_liveness_analyze_empty_frames():
-    """Verifica que POST /api/v1/liveness/analyze con frames vacíos devuelva UNCERTAIN y faceDetected: False."""
+    """Verifica que POST /api/v1/liveness/analyze con frames vacíos devuelva UNCERTAIN, attackType y reasons."""
     response = client.post(
         "/api/v1/liveness/analyze",
         json={"frames": [], "captureEvidence": True},
@@ -31,12 +31,19 @@ def test_liveness_analyze_empty_frames():
     data = response.json()
     assert data.get("status") == "completed"
     assert "sessionId" in data
-    assert data["liveness"]["result"] == "UNCERTAIN"
-    assert data["liveness"]["metrics"]["faceDetected"] is False
+
+    liveness = data["liveness"]
+    assert liveness["result"] == "UNCERTAIN"
+    assert liveness["attackType"] == "UNKNOWN"
+    assert liveness["metrics"]["faceDetected"] is False
+    assert "screenGlareScore" in liveness["metrics"]
+    assert "borderScore" in liveness["metrics"]
+    assert isinstance(liveness["reasons"], list)
+    assert len(liveness["reasons"]) > 0
 
 
 def test_liveness_analyze_synthetic_image_without_face():
-    """Verifica que una imagen sintética sin rostro devuelva UNCERTAIN y faceDetected: False."""
+    """Verifica que una imagen sintética sin rostro devuelva la estructura completa v0.2.0."""
     # Imagen PNG sintética de 1x1 píxel en Base64
     synthetic_b64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
     response = client.post(
@@ -46,6 +53,12 @@ def test_liveness_analyze_synthetic_image_without_face():
     assert response.status_code == 200
     data = response.json()
     assert data.get("status") == "completed"
-    assert data["liveness"]["result"] == "UNCERTAIN"
-    assert data["liveness"]["metrics"]["faceDetected"] is False
+
+    liveness = data["liveness"]
+    assert liveness["result"] == "UNCERTAIN"
+    assert liveness["attackType"] == "UNKNOWN"
+    assert liveness["metrics"]["faceDetected"] is False
+    assert liveness["metrics"]["screenGlareScore"] == 0.0
+    assert liveness["metrics"]["borderScore"] == 0.0
+    assert isinstance(liveness["reasons"], list)
     assert "evidence" in data

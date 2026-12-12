@@ -1,5 +1,7 @@
 export type LivenessDecision = 'LIVE' | 'SPOOF' | 'UNCERTAIN';
 
+export type AttackType = 'NONE' | 'PRINTED_PHOTO' | 'SCREEN_REPLAY' | 'STATIC_ATTACK' | 'UNKNOWN';
+
 export type ChallengeType = 'BLINK' | 'TURN_LEFT' | 'TURN_RIGHT' | 'SMILE' | 'NONE';
 
 export type ExecutionMode = 'local' | 'hybrid';
@@ -15,6 +17,8 @@ export interface AletheiaConfig {
 export interface LivenessMetrics {
   textureScore: number;
   motionScore: number;
+  screenGlareScore: number;
+  borderScore: number;
   faceDetected: boolean;
   challengePassed?: boolean;
 }
@@ -29,8 +33,10 @@ export interface AletheiaResult {
   status: 'completed' | 'failed' | 'timeout';
   liveness: {
     result: LivenessDecision;
+    attackType: AttackType;
     score: number;
     metrics: LivenessMetrics;
+    reasons: string[];
   };
   evidence?: AletheiaEvidence;
 }

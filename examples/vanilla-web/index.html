@@ -3,36 +3,110 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aletheia Face — Demo Web y Android</title>
+  <title>Aletheia Face — Demo Web v0.2.0</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
-    .card { background: #1e293b; padding: 20px; border-radius: 16px; max-width: 480px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
-    h1 { font-size: 1.35rem; margin: 0 0 4px 0; text-align: center; }
-    p.sub { font-size: 0.85rem; color: #94a3b8; text-align: center; margin: 0 0 14px 0; }
-    video { width: 100%; border-radius: 12px; background: #000; transform: scaleX(-1); }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    .card { background: #1e293b; padding: 24px; border-radius: 16px; max-width: 520px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    h1 { font-size: 1.5rem; margin: 0 0 4px 0; text-align: center; color: #38bdf8; }
+    p.sub { font-size: 0.85rem; color: #94a3b8; text-align: center; margin: 0 0 16px 0; }
+    video { width: 100%; border-radius: 12px; background: #000; transform: scaleX(-1); border: 2px solid #334155; }
     .controls { display: flex; gap: 10px; margin-top: 14px; }
-    button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
-    #btnStart { background: #3b82f6; color: white; }
+    button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.95rem; transition: background 0.2s; }
+    #btnStart { background: #0284c7; color: white; }
+    #btnStart:hover { background: #0369a1; }
     #btnCheck { background: #10b981; color: white; }
-    #btnCheck:disabled { background: #475569; cursor: not-allowed; }
-    pre { background: #020617; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 0.85rem; margin-top: 14px; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: bold; margin-top: 10px; }
-    .LIVE { background: #059669; }
-    .SPOOF { background: #dc2626; }
-    .UNCERTAIN { background: #d97706; }
+    #btnCheck:hover { background: #059669; }
+    #btnCheck:disabled { background: #475569; cursor: not-allowed; opacity: 0.6; }
+
+    .result-card { margin-top: 20px; background: #0f172a; border-radius: 12px; padding: 18px; border: 1px solid #334155; display: none; }
+    .verdict-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; }
+    .badge.LIVE { background: #059669; color: #ecfdf5; }
+    .badge.SPOOF { background: #dc2626; color: #fef2f2; }
+    .badge.UNCERTAIN { background: #d97706; color: #fffbeb; }
+
+    .attack-type { font-size: 1rem; font-weight: 600; color: #e2e8f0; margin-bottom: 12px; }
+    .attack-type span { color: #38bdf8; }
+
+    .reasons-box { background: #1e293b; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.88rem; border-left: 4px solid #38bdf8; }
+    .reasons-box ul { margin: 6px 0 0 0; padding-left: 20px; color: #cbd5e1; }
+
+    .metric-group { margin-bottom: 10px; }
+    .metric-label { display: flex; justify-content: space-between; font-size: 0.82rem; color: #94a3b8; margin-bottom: 4px; }
+    .progress-bar { width: 100%; height: 8px; background: #334155; border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.4s ease-in-out; }
+    .fill-texture { background: #3b82f6; }
+    .fill-motion { background: #10b981; }
+    .fill-glare { background: #f59e0b; }
+
+    details { margin-top: 16px; font-size: 0.85rem; color: #94a3b8; }
+    summary { cursor: pointer; padding: 6px 0; user-select: none; font-weight: 600; }
+    summary:hover { color: #f8fafc; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; overflow-x: auto; color: #a7f3d0; margin-top: 8px; border: 1px solid #1e293b; }
+    .status-msg { font-size: 0.88rem; color: #94a3b8; margin-top: 12px; text-align: center; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Aletheia Face</h1>
-    <p class="sub">Open-Source Face Anti-Spoofing &amp; Liveness Detection</p>
+    <h1>Aletheia Face v0.2.0</h1>
+    <p class="sub">Face Anti-Spoofing &amp; Attack Classification Demo</p>
     <video id="video" playsinline muted></video>
     <div class="controls">
       <button id="btnStart">Activar cámara</button>
       <button id="btnCheck" disabled>Probar vida</button>
     </div>
-    <div id="verdict"></div>
-    <pre id="output">Esperando captura...</pre>
+    <div id="statusMsg" class="status-msg">Presiona "Activar cámara" para comenzar.</div>
+
+    <div id="resultCard" class="result-card">
+      <div class="verdict-header">
+        <span style="font-weight:600; color:#94a3b8;">Veredicto:</span>
+        <span id="badgeVerdict" class="badge">---</span>
+      </div>
+
+      <div class="attack-type">
+        Tipo detectado: <span id="attackTypeLabel">---</span>
+      </div>
+
+      <div class="reasons-box">
+        <strong>Motivos detectados:</strong>
+        <ul id="reasonsList"></ul>
+      </div>
+
+      <div class="metric-group">
+        <div class="metric-label">
+          <span>Definición de Textura Facial</span>
+          <span id="textureValue">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="textureFill" class="progress-fill fill-texture"></div>
+        </div>
+      </div>
+
+      <div class="metric-group">
+        <div class="metric-label">
+          <span>Micro-Movimiento Facial</span>
+          <span id="motionValue">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="motionFill" class="progress-fill fill-motion"></div>
+        </div>
+      </div>
+
+      <div class="metric-group">
+        <div class="metric-label">
+          <span>Riesgo de Pantalla / Reflejo</span>
+          <span id="glareValue">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="glareFill" class="progress-fill fill-glare"></div>
+        </div>
+      </div>
+
+      <details>
+        <summary>Ver respuesta JSON (API)</summary>
+        <pre id="jsonOutput">{}</pre>
+      </details>
+    </div>
   </div>
 
   <script type="module">
@@ -41,36 +115,107 @@
     const video = document.getElementById('video');
     const btnStart = document.getElementById('btnStart');
     const btnCheck = document.getElementById('btnCheck');
-    const output = document.getElementById('output');
-    const verdict = document.getElementById('verdict');
+    const statusMsg = document.getElementById('statusMsg');
+    const resultCard = document.getElementById('resultCard');
+    const badgeVerdict = document.getElementById('badgeVerdict');
+    const attackTypeLabel = document.getElementById('attackTypeLabel');
+    const reasonsList = document.getElementById('reasonsList');
+
+    const textureValue = document.getElementById('textureValue');
+    const textureFill = document.getElementById('textureFill');
+    const motionValue = document.getElementById('motionValue');
+    const motionFill = document.getElementById('motionFill');
+    const glareValue = document.getElementById('glareValue');
+    const glareFill = document.getElementById('glareFill');
+
+    const jsonOutput = document.getElementById('jsonOutput');
 
     const aletheia = new AletheiaClient({ frameCount: 6, intervalMs: 250 });
+
+    const ATTACK_LABELS = {
+      'NONE': 'Persona real',
+      'PRINTED_PHOTO': 'Foto impresa / papel',
+      'SCREEN_REPLAY': 'Pantalla / Video en celular',
+      'STATIC_ATTACK': 'Imagen estática',
+      'UNKNOWN': 'Desconocido'
+    };
+
+    const VERDICT_LABELS = {
+      'LIVE': 'Persona Real',
+      'SPOOF': 'Suplantación Detectada',
+      'UNCERTAIN': 'Verificación Incierta'
+    };
 
     btnStart.addEventListener('click', async () => {
       try {
         await aletheia.startCamera(video);
         btnCheck.disabled = false;
-        output.textContent = 'Cámara lista. Presiona "Probar vida".';
+        statusMsg.textContent = 'Cámara lista. Presiona "Probar vida" y muévete levemente.';
       } catch (err) {
-        output.textContent = 'Error: ' + err.message;
+        statusMsg.textContent = 'Error al acceder a la cámara: ' + err.message;
       }
     });
 
     btnCheck.addEventListener('click', async () => {
       btnCheck.disabled = true;
-      verdict.innerHTML = '';
-      output.textContent = 'Analizando fotogramas (muévete ligeramente)...';
+      statusMsg.textContent = 'Analizando fotogramas... Mantén el rostro frente a la cámara.';
       try {
         const result = await aletheia.captureAndAnalyze(video);
-        const decision = result.liveness.result;
-        verdict.innerHTML = `<span class="badge ${decision}">Resultado: ${decision} (Score: ${result.liveness.score})</span>`;
-        output.textContent = JSON.stringify(result, null, 2);
+        displayResult(result);
+        statusMsg.textContent = 'Análisis completado.';
       } catch (err) {
-        output.textContent = 'Error: ' + err.message;
+        statusMsg.textContent = 'Error durante el análisis: ' + err.message;
       } finally {
         btnCheck.disabled = false;
       }
     });
+
+    function displayResult(res) {
+      resultCard.style.display = 'block';
+      const liveness = res.liveness || {};
+      const metrics = liveness.metrics || {};
+      const decision = liveness.result || 'UNCERTAIN';
+      const attackType = liveness.attackType || 'UNKNOWN';
+
+      // Veredicto Badge
+      badgeVerdict.className = `badge ${decision}`;
+      badgeVerdict.textContent = `${VERDICT_LABELS[decision] || decision} (Score: ${liveness.score ?? 0})`;
+
+      // Tipo de Ataque
+      attackTypeLabel.textContent = ATTACK_LABELS[attackType] || attackType;
+
+      // Razones
+      reasonsList.innerHTML = '';
+      const reasons = liveness.reasons || [];
+      if (reasons.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'Sin detalles adicionales.';
+        reasonsList.appendChild(li);
+      } else {
+        reasons.forEach(r => {
+          const li = document.createElement('li');
+          li.textContent = r;
+          reasonsList.appendChild(li);
+        });
+      }
+
+      // Métricas & Barras de progreso
+      const tex = Math.round((metrics.textureScore || 0) * 100);
+      const mot = Math.round((metrics.motionScore || 0) * 100);
+      const gla = Math.round((metrics.screenGlareScore || 0) * 100);
+
+      textureValue.textContent = `${tex}%`;
+      textureFill.style.width = `${tex}%`;
+
+      motionValue.textContent = `${mot}%`;
+      motionFill.style.width = `${mot}%`;
+
+      glareValue.textContent = `${gla}%`;
+      glareFill.style.width = `${gla}%`;
+
+      // JSON Raw
+      jsonOutput.textContent = JSON.stringify(res, null, 2);
+    }
   </script>
 </body>
 </html>
