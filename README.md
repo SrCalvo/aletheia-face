@@ -42,17 +42,20 @@ Su responsabilidad termina al entregar el veredicto de prueba de vida (`LIVE`, `
 
 #### En **Windows** (PowerShell / CMD):
 ```powershell
+# Ingresar a la raíz del repositorio
+cd aletheia-face
+
 # Crear entorno virtual en server/.venv
 python -m venv server\.venv
 
 # Activar entorno e instalar dependencias
-server\.venv\Scripts\pip install -r server\requirements.txt
+.\server\.venv\Scripts\pip install -r server\requirements.txt
 
 # (Opcional) Instalar dependencias de desarrollo para pruebas
-server\.venv\Scripts\pip install -r server\requirements-dev.txt
+.\server\.venv\Scripts\pip install -r server\requirements-dev.txt
 
-# Iniciar servidor de desarrollo FastAPI
-server\.venv\Scripts\python -m uvicorn api.main:app --reload --app-dir server --port 8000
+# Iniciar servidor de desarrollo FastAPI (nota el prefijo .\ para PowerShell)
+.\server\.venv\Scripts\python -m uvicorn api.main:app --reload --app-dir server --port 8000
 ```
 
 #### En **Linux / macOS**:
