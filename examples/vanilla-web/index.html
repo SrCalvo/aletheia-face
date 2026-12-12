@@ -38,6 +38,7 @@
     .fill-texture { background: #3b82f6; }
     .fill-motion { background: #10b981; }
     .fill-glare { background: #f59e0b; }
+    .fill-depth { background: #8b5cf6; }
 
     .settings { margin-top: 18px; padding: 14px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; }
     .settings h2 { font-size: 1rem; margin: 0 0 10px; }
@@ -137,6 +138,17 @@
         </div>
       </div>
 
+
+      <div class="metric-group">
+        <div class="metric-label">
+          <span>Profundidad 3D (Flujo Óptico)</span>
+          <span id="depthValue">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="depthFill" class="progress-fill fill-depth"></div>
+        </div>
+      </div>
+
       <details>
         <summary>Ver respuesta JSON (API)</summary>
         <pre id="jsonOutput">{}</pre>
@@ -162,6 +174,8 @@
     const motionFill = document.getElementById('motionFill');
     const glareValue = document.getElementById('glareValue');
     const glareFill = document.getElementById('glareFill');
+    const depthValue = document.getElementById('depthValue');
+    const depthFill = document.getElementById('depthFill');
 
     const jsonOutput = document.getElementById('jsonOutput');
 
@@ -281,6 +295,10 @@
 
       glareValue.textContent = `${gla}%`;
       glareFill.style.width = `${gla}%`;
+
+      const dep = Math.round((metrics.depthVarianceScore || 0) * 100);
+      depthValue.textContent = `${dep}%`;
+      depthFill.style.width = `${dep}%`;
 
       // JSON Raw
       jsonOutput.textContent = JSON.stringify(res, null, 2);

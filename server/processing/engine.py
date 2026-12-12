@@ -55,6 +55,49 @@ class AletheiaEngine:
         motion_score, _, _ = self._analyze_motion_details(gray_frames, face_rois or [])
         return motion_score
 
+    
+    def _analyze_3d_depth_optical_flow(self, face_rois: List[np.ndarray]) -> float:
+        """
+        Calcula el Flujo Óptico Denso (Farneback) para validar la profundidad 3D del rostro.
+        Los rostros reales 3D tienen alta varianza porque la nariz y mejillas se mueven a
+        distinta velocidad por la perspectiva. Las fotos 2D tienen varianza cercana a 0.
+        """
+        if len(face_rois) < 2:
+            return 1.0 # Asumimos buena profundidad si no hay frames suficientes para evitar falso rechazo.
+
+        depth_scores = []
+        for i in range(1, len(face_rois)):
+            if face_rois[i-1].size == 0 or face_rois[i].size == 0:
+                continue
+            prev = cv2.resize(face_rois[i-1], (96, 96))
+            curr = cv2.resize(face_rois[i], (96, 96))
+
+            # Farneback Optical Flow
+            flow = cv2.calcOpticalFlowFarneback(
+                prev, curr, None, 0.5, 3, 15, 3, 5, 1.2, 0
+            )
+
+            mag, ang = cv2.cartToPolar(flow[..., 0], flow[..., 1])
+            mean_mag = float(np.mean(mag))
+
+            if mean_mag < 0.2:
+                # Si hay poquísimo movimiento, ignorar la comparación para no meter ruido
+                continue
+
+            # Varianza de las magnitudes y ángulos de los vectores de movimiento
+            mag_var = float(np.var(mag))
+            ang_var = float(np.var(ang))
+
+            # Normalizar score de profundidad: una varianza alta indica 3D.
+            # Una hoja plana o pantalla que se mueve generará varianza ~ 0.
+            score = min(mag_var * 4.0 + ang_var * 1.5, 1.0)
+            depth_scores.append(score)
+
+        if not depth_scores:
+            return 1.0
+
+        return round(float(np.mean(depth_scores)), 4)
+
     def _analyze_compression_and_lag(self, gray_frames: List[np.ndarray]) -> float:
         if len(gray_frames) < 2:
             return 0.0
@@ -374,6 +417,7 @@ class AletheiaEngine:
             gray_frames, face_rois_gray
         )
         compression_artifact_score = self._analyze_compression_and_lag(gray_frames)
+        depth_variance_score = self._analyze_3d_depth_optical_flow(face_rois_gray)
 
         face_area_ratios = [
             (w * h) / (frame_w * frame_h)
@@ -408,11 +452,12 @@ class AletheiaEngine:
         video_call = compression_artifact_score > 0.60
         failed_challenge = bool(challenges and not challenge_passed)
         miniature = avg_face_area_ratio < 0.08 and avg_border > 0.15
+        flat_2d_attack = depth_variance_score < 0.05 and motion_score > 0.25
 
         # Calibración de decisión final
-        if final_score >= 0.78 and motion_score >= 0.35 and avg_glare <= 0.35 and avg_border <= 0.40 and not video_call and not failed_challenge and not miniature:
+        if final_score >= 0.78 and motion_score >= 0.35 and avg_glare <= 0.35 and avg_border <= 0.40 and not video_call and not failed_challenge and not miniature and not flat_2d_attack:
             decision = "LIVE"
-        elif final_score < 0.45 or motion_score < 0.15 or avg_glare > 0.35 or avg_border > 0.40 or avg_texture < 0.35 or video_call or failed_challenge or miniature:
+        elif final_score < 0.45 or motion_score < 0.15 or avg_glare > 0.35 or avg_border > 0.40 or avg_texture < 0.35 or video_call or failed_challenge or miniature or flat_2d_attack:
             decision = "SPOOF"
         else:
             decision = "UNCERTAIN"
@@ -427,6 +472,8 @@ class AletheiaEngine:
             attack_type = "VIDEO_CALL_OR_RECORDING"
         elif miniature:
             attack_type = "MINIATURE_OR_KEYCHAIN"
+        elif flat_2d_attack:
+            attack_type = "PRINTED_PHOTO"
         elif rigid_motion:
             attack_type = "PRINTED_PHOTO"
         elif screen_replay:
@@ -446,13 +493,15 @@ class AletheiaEngine:
                 reasons.append("El usuario no respondió correctamente a los retos activos (posible videollamada o grabación).")
             if video_call:
                 reasons.append(f"Se detectaron artefactos de compresión o lag característicos de un video grabado o videollamada (Nivel: {compression_artifact_score}).")
+            if flat_2d_attack:
+                reasons.append(f"El análisis de flujo óptico y geometría indica un objeto 2D completamente plano sin profundidad espacial (Flujo: {depth_variance_score}).")
             if miniature:
                 reasons.append(f"El rostro detectado es anormalmente pequeño con bordes duros, posible llavero o miniatura (Proporción: {avg_face_area_ratio}).")
             if screen_replay:
                 reasons.append(f"Se detectaron reflejos de luz especulares compatibles con la pantalla de un dispositivo (Nivel: {avg_glare}).")
             if rigid_motion:
                 reasons.append("Se detectó movimiento rígido (posible fotografía impresa o credencial en movimiento).")
-            if avg_border > 0.40 and not miniature:
+            if avg_border > 0.40 and not miniature and not flat_2d_attack:
                 reasons.append(f"Se detectaron bordes rectangulares envolventes compatibles con un marco de pantalla o papel (Nivel: {avg_border}).")
             if avg_texture < 0.35:
                 reasons.append(f"Baja definición y nitidez en la textura facial, compatible con fotografía impresa (Nivel: {avg_texture}).")
@@ -472,6 +521,7 @@ class AletheiaEngine:
                 "borderScore": avg_border,
                 "rigidMotionScore": round(float(internal_face_motion), 4),
                 "compressionArtifactScore": compression_artifact_score,
+                "depthVarianceScore": depth_variance_score,
                 "faceAreaRatio": avg_face_area_ratio,
                 "faceDetected": True,
                 "faceInOval": face_in_oval,

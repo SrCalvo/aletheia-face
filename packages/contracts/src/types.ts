@@ -23,6 +23,7 @@ export interface LivenessMetrics {
   borderScore: number;
   rigidMotionScore?: number;
   compressionArtifactScore?: number;
+  depthVarianceScore?: number;
   faceAreaRatio?: number;
   faceDetected: boolean;
   challengePassed?: boolean;
