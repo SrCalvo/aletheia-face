@@ -52,12 +52,60 @@ class AletheiaEngine:
         gray_frames: List[np.ndarray],
         face_rois: Optional[List[np.ndarray]] = None,
     ) -> float:
-        motion_score, _ = self._analyze_motion_details(gray_frames, face_rois or [])
+        motion_score, _, _ = self._analyze_motion_details(gray_frames, face_rois or [])
         return motion_score
+
+    def _analyze_compression_and_lag(self, gray_frames: List[np.ndarray]) -> float:
+        if len(gray_frames) < 2:
+            return 0.0
+
+        blockiness_scores = []
+        for gray in gray_frames:
+            h, w = gray.shape
+            h, w = (h // 8) * 8, (w // 8) * 8
+            if h == 0 or w == 0:
+                continue
+            roi = gray[:h, :w].astype(np.float32)
+
+            diff_h = np.abs(roi[1:, :] - roi[:-1, :])
+            diff_v = np.abs(roi[:, 1:] - roi[:, :-1])
+
+            bound_h = np.mean(diff_h[7::8, :])
+            inside_h = np.mean(diff_h[np.mod(np.arange(h-1), 8) != 7, :])
+
+            bound_v = np.mean(diff_v[:, 7::8])
+            inside_v = np.mean(diff_v[:, np.mod(np.arange(w-1), 8) != 7])
+
+            mean_bound = (bound_h + bound_v) / 2
+            mean_inside = (inside_h + inside_v) / 2
+
+            if mean_inside > 1.0:
+                blockiness = max(0.0, (mean_bound - mean_inside) / mean_inside)
+                blockiness_scores.append(blockiness)
+
+        avg_blockiness = float(np.mean(blockiness_scores)) if blockiness_scores else 0.0
+
+        diffs = []
+        for i in range(1, len(gray_frames)):
+            prev_f = cv2.resize(gray_frames[i - 1], (160, 120))
+            curr_f = cv2.resize(gray_frames[i], (160, 120))
+            diffs.append(float(np.mean(cv2.absdiff(prev_f, curr_f))))
+
+        lag_score = 0.0
+        if len(diffs) >= 2:
+            std_diff = float(np.std(diffs))
+            mean_diff = float(np.mean(diffs))
+            if mean_diff > 0.5:
+                cv_diff = std_diff / mean_diff
+                if cv_diff > 0.8:
+                    lag_score = min(cv_diff - 0.8, 1.0)
+
+        score = min(avg_blockiness * 5.0 + lag_score, 1.0)
+        return round(float(score), 4)
 
     def _analyze_motion_details(
         self, gray_frames: List[np.ndarray], face_rois: List[np.ndarray]
-    ) -> Tuple[float, bool]:
+    ) -> Tuple[float, float, bool]:
         if len(gray_frames) < 2:
             return 0.0, False
 
@@ -96,8 +144,8 @@ class AletheiaEngine:
         )
         rigid_motion = global_motion > 0.20 and internal_face_motion < 3.0
         if rigid_motion:
-            return min(global_motion, 0.19), True
-        return global_motion, False
+            return min(global_motion, 0.19), internal_face_motion, True
+        return global_motion, internal_face_motion, False
 
     def _analyze_screen_glare(self, face_roi_bgr: np.ndarray) -> float:
         """
@@ -322,9 +370,16 @@ class AletheiaEngine:
         avg_texture = round(float(np.mean(texture_scores)), 4)
         avg_glare = round(float(np.mean(glare_scores)), 4) if glare_scores else 0.0
         avg_border = round(float(np.mean(border_scores)), 4) if border_scores else 0.0
-        motion_score, rigid_motion = self._analyze_motion_details(
+        motion_score, internal_face_motion, rigid_motion = self._analyze_motion_details(
             gray_frames, face_rois_gray
         )
+        compression_artifact_score = self._analyze_compression_and_lag(gray_frames)
+
+        face_area_ratios = [
+            (w * h) / (frame_w * frame_h)
+            for (x, y, w, h), (frame_w, frame_h) in zip(face_boxes, face_frame_sizes)
+        ]
+        avg_face_area_ratio = round(float(np.mean(face_area_ratios)), 4) if face_area_ratios else 0.0
         in_oval = []
         for box, frame_index in zip(face_boxes, face_frame_indices):
             x, y, width, height = box
@@ -350,20 +405,28 @@ class AletheiaEngine:
 
         final_score = round(max(0.0, min(1.0, raw_score - glare_penalty - border_penalty)), 4)
 
-        # Calibración de decisión final v0.2.0
-        if final_score >= 0.78 and motion_score >= 0.35 and avg_glare <= 0.35 and avg_border <= 0.40:
+        video_call = compression_artifact_score > 0.60
+        failed_challenge = bool(challenges and not challenge_passed)
+        miniature = avg_face_area_ratio < 0.08 and avg_border > 0.15
+
+        # Calibración de decisión final
+        if final_score >= 0.78 and motion_score >= 0.35 and avg_glare <= 0.35 and avg_border <= 0.40 and not video_call and not failed_challenge and not miniature:
             decision = "LIVE"
-        elif final_score < 0.45 or motion_score < 0.15 or avg_glare > 0.35 or avg_border > 0.40 or avg_texture < 0.35:
+        elif final_score < 0.45 or motion_score < 0.15 or avg_glare > 0.35 or avg_border > 0.40 or avg_texture < 0.35 or video_call or failed_challenge or miniature:
             decision = "SPOOF"
         else:
             decision = "UNCERTAIN"
 
-        # Clasificación de tipo de ataque (attackType)
         screen_replay = avg_glare > 0.60 or (
             avg_glare > 0.42 and avg_border > 0.35
         )
+
         if decision == "LIVE":
             attack_type = "NONE"
+        elif video_call or failed_challenge:
+            attack_type = "VIDEO_CALL_OR_RECORDING"
+        elif miniature:
+            attack_type = "MINIATURE_OR_KEYCHAIN"
         elif rigid_motion:
             attack_type = "PRINTED_PHOTO"
         elif screen_replay:
@@ -375,16 +438,21 @@ class AletheiaEngine:
         else:
             attack_type = "UNKNOWN"
 
-        # Generación de motivos explícitos en español (reasons)
         reasons = []
         if decision == "LIVE":
             reasons.append("Verificación exitosa: Rostro real detectado con textura y movimiento consistentes.")
         else:
+            if failed_challenge:
+                reasons.append("El usuario no respondió correctamente a los retos activos (posible videollamada o grabación).")
+            if video_call:
+                reasons.append(f"Se detectaron artefactos de compresión o lag característicos de un video grabado o videollamada (Nivel: {compression_artifact_score}).")
+            if miniature:
+                reasons.append(f"El rostro detectado es anormalmente pequeño con bordes duros, posible llavero o miniatura (Proporción: {avg_face_area_ratio}).")
             if screen_replay:
                 reasons.append(f"Se detectaron reflejos de luz especulares compatibles con la pantalla de un dispositivo (Nivel: {avg_glare}).")
             if rigid_motion:
-                reasons.append("Se detectó movimiento rígido (posible fotografía impresa o credencial en movimiento)")
-            if avg_border > 0.40:
+                reasons.append("Se detectó movimiento rígido (posible fotografía impresa o credencial en movimiento).")
+            if avg_border > 0.40 and not miniature:
                 reasons.append(f"Se detectaron bordes rectangulares envolventes compatibles con un marco de pantalla o papel (Nivel: {avg_border}).")
             if avg_texture < 0.35:
                 reasons.append(f"Baja definición y nitidez en la textura facial, compatible con fotografía impresa (Nivel: {avg_texture}).")
@@ -402,6 +470,9 @@ class AletheiaEngine:
                 "motionScore": motion_score,
                 "screenGlareScore": avg_glare,
                 "borderScore": avg_border,
+                "rigidMotionScore": round(float(internal_face_motion), 4),
+                "compressionArtifactScore": compression_artifact_score,
+                "faceAreaRatio": avg_face_area_ratio,
                 "faceDetected": True,
                 "faceInOval": face_in_oval,
                 "challengePassed": challenge_passed,

@@ -1,6 +1,6 @@
 export type LivenessDecision = 'LIVE' | 'SPOOF' | 'UNCERTAIN';
 
-export type AttackType = 'NONE' | 'PRINTED_PHOTO' | 'SCREEN_REPLAY' | 'STATIC_ATTACK' | 'UNKNOWN';
+export type AttackType = 'NONE' | 'PRINTED_PHOTO' | 'SCREEN_REPLAY' | 'MINIATURE_OR_KEYCHAIN' | 'VIDEO_CALL_OR_RECORDING' | 'STATIC_ATTACK' | 'UNKNOWN';
 
 export type ChallengeType = 'BLINK' | 'TURN_LEFT' | 'TURN_RIGHT' | 'ZOOM_IN' | 'SMILE' | 'NONE';
 
@@ -21,6 +21,9 @@ export interface LivenessMetrics {
   motionScore: number;
   screenGlareScore: number;
   borderScore: number;
+  rigidMotionScore?: number;
+  compressionArtifactScore?: number;
+  faceAreaRatio?: number;
   faceDetected: boolean;
   challengePassed?: boolean;
   challengesCompleted?: ChallengeType[];
