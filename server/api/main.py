@@ -14,8 +14,26 @@ from pydantic import BaseModel, Field
 
 from processing.engine import AletheiaEngine
 
-app = FastAPI(title="Aletheia Face Reference Server", version="0.1.0")
+tags_metadata = [
+    {
+        "name": "Health & System",
+        "description": "Monitoreo de estado y verificaciones de motor de la API.",
+    },
+    {
+        "name": "Liveness & Anti-Spoofing",
+        "description": "Sesiones anti-replay y análisis de prueba de vida (Presentation Attack Detection).",
+    },
+]
+
+app = FastAPI(
+    title="Aletheia Face Reference Server",
+    description="Servidor de referencia open source para detección de prueba de vida facial (Anti-Spoofing / PAD).",
+    version="0.3.0",
+    openapi_tags=tags_metadata,
+)
+
 SESSION_TOKEN_TTL_SECONDS = 120
+MAX_FRAMES_PER_REQUEST = 30
 _session_tokens: Dict[str, float] = {}
 _session_tokens_lock = threading.Lock()
 
@@ -31,10 +49,22 @@ engine = AletheiaEngine()
 
 
 class LivenessRequest(BaseModel):
-    frames: List[str]
-    captureEvidence: bool = True
-    challenges: List[str] = Field(default_factory=list)
-    challengeToken: Optional[str] = None
+    frames: List[str] = Field(
+        ...,
+        description="Lista de fotogramas en formato Base64 Data URL (JPEG/PNG).",
+    )
+    captureEvidence: bool = Field(
+        default=True,
+        description="Si se debe incluir la imagen de referencia en la respuesta.",
+    )
+    challenges: List[str] = Field(
+        default_factory=list,
+        description="Lista de retos activos a validar (ej: 'BLINK', 'TURN_LEFT', 'TURN_RIGHT', 'ZOOM_IN').",
+    )
+    challengeToken: Optional[str] = Field(
+        default=None,
+        description="Token de sesión de único uso contra ataques de replay.",
+    )
 
 
 def _purge_expired_session_tokens(now: float) -> None:
@@ -53,12 +83,16 @@ def _consume_session_token(token: str) -> bool:
         return expires_at is not None and expires_at > now
 
 
-@app.get("/api/health")
+@app.get("/api/health", tags=["Health & System"])
 def health():
-    return {"status": "ok", "engine": "Aletheia-OpenCV-v0.1.0"}
+    return {
+        "status": "ok",
+        "version": "0.3.0",
+        "engine": f"Aletheia-{engine.detector_backend.upper()}-v0.3.0",
+    }
 
 
-@app.post("/api/v1/liveness/session")
+@app.post("/api/v1/liveness/session", tags=["Liveness & Anti-Spoofing"])
 def create_liveness_session():
     now = time.monotonic()
     with _session_tokens_lock:
@@ -74,20 +108,28 @@ def create_liveness_session():
     }
 
 
-@app.post("/api/v1/liveness/analyze")
+@app.post("/api/v1/liveness/analyze", tags=["Liveness & Anti-Spoofing"])
 def analyze_liveness(payload: LivenessRequest):
-    require_token = os.environ.get("ALETHEIA_REQUIRE_TOKEN", "").strip().lower() == "true"
+    if len(payload.frames) > MAX_FRAMES_PER_REQUEST:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Se superó el límite máximo de {MAX_FRAMES_PER_REQUEST} fotogramas por solicitud.",
+        )
+
+    require_token = (
+        os.environ.get("ALETHEIA_REQUIRE_TOKEN", "").strip().lower() == "true"
+    )
     if require_token and payload.challengeToken is None:
         raise HTTPException(
             status_code=400,
-            detail="challengeToken is required when ALETHEIA_REQUIRE_TOKEN=true.",
+            detail="El parámetro challengeToken es obligatorio cuando ALETHEIA_REQUIRE_TOKEN=true.",
         )
     if payload.challengeToken is not None and not _consume_session_token(
         payload.challengeToken
     ):
         raise HTTPException(
             status_code=409,
-            detail="Invalid, expired, or already used challengeToken; possible replay attack.",
+            detail="Token de sesión inválido, expirado o reutilizado (posible ataque de replay).",
         )
 
     analysis = engine.analyze_session(payload.frames, payload.challenges)
