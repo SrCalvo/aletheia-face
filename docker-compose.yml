@@ -1,0 +1,11 @@
+services:
+  aletheia-face:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      ALETHEIA_ONNX_MODEL: ${ALETHEIA_ONNX_MODEL:-}
+    volumes:
+      - ./server/models:/app/server/models:ro
