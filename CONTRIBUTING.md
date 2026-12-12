@@ -6,23 +6,22 @@
 
 ## 🌿 Flujo de Trabajo de Ramas (Git Workflow)
 
-Seguimos una estrategia basada en Git Flow simplificado:
+Usamos un flujo simple con **`main`** como única rama permanente. Cada contribución se desarrolla en una rama temporal y se integra a `main` mediante Pull Request:
 
-- **`main`**: Contiene exclusivamente código estable y listo para producción. Cada entrega a `main` debe corresponder a una versión etiquetada (*release*).
-- **`develop`**: Rama principal de integración para el desarrollo activo. Todas las caracteristicas y correcciones se integran aquí primero.
-- **`feat/<nombre-funcionalidad>`**: Ramas temporales creadas a partir de `develop` para desarrollar nuevas características.
-- **`fix/<nombre-error>`**: Ramas temporales para la corrección de errores específicos.
+- **`main`**: Rama principal; recibe cambios revisados mediante Pull Request y sirve como base para las versiones.
+- **`feat/<nombre-funcionalidad>`**: Rama temporal creada desde `main` para desarrollar una funcionalidad.
+- **`fix/<nombre-error>`**: Rama temporal creada desde `main` para corregir un error.
 
 ### Pasos para enviar un Pull Request (PR):
-1. Haz un *fork* del repositorio o crea una nueva rama a partir de `develop`:
+1. Haz un *fork* del repositorio o actualiza `main` y crea una rama temporal:
    ```bash
-   git checkout develop
-   git pull origin develop
+   git checkout main
+   git pull origin main
    git checkout -b feat/mi-nueva-funcionalidad
    ```
 2. Realiza tus cambios asegurándote de seguir las guías de código del proyecto.
 3. Asegúrate de que todas las pruebas pasen en verde.
-4. Abre un Pull Request dirigido hacia la rama **`develop`**.
+4. Abre un Pull Request dirigido hacia la rama **`main`**.
 
 ---
 
