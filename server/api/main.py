@@ -6,7 +6,7 @@ from typing import List
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from processing.engine import AletheiaEngine
 
@@ -26,6 +26,7 @@ engine = AletheiaEngine()
 class LivenessRequest(BaseModel):
     frames: List[str]
     captureEvidence: bool = True
+    challenges: List[str] = Field(default_factory=list)
 
 
 @app.get("/api/health")
@@ -35,7 +36,7 @@ def health():
 
 @app.post("/api/v1/liveness/analyze")
 def analyze_liveness(payload: LivenessRequest):
-    analysis = engine.analyze_session(payload.frames)
+    analysis = engine.analyze_session(payload.frames, payload.challenges)
     session_id = f"session_{uuid.uuid4().hex[:10]}"
 
     response = {

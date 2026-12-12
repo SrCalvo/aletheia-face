@@ -39,6 +39,12 @@
     .fill-motion { background: #10b981; }
     .fill-glare { background: #f59e0b; }
 
+    .settings { margin-top: 18px; padding: 14px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; }
+    .settings h2 { font-size: 1rem; margin: 0 0 10px; }
+    .setting-option { display: flex; align-items: center; gap: 9px; margin: 8px 0; color: #cbd5e1; font-size: 0.9rem; }
+    .setting-option input { accent-color: #0284c7; }
+    .challenge-options { padding-left: 20px; border-left: 2px solid #334155; margin-left: 5px; }
+
     details { margin-top: 16px; font-size: 0.85rem; color: #94a3b8; }
     summary { cursor: pointer; padding: 6px 0; user-select: none; font-weight: 600; }
     summary:hover { color: #f8fafc; }
@@ -51,6 +57,35 @@
     <h1>Aletheia Face v0.2.0</h1>
     <p class="sub">Face Anti-Spoofing &amp; Attack Classification Demo</p>
     <video id="video" playsinline muted></video>
+    <section class="settings" aria-labelledby="settingsHeading">
+      <h2 id="settingsHeading">Configuración interactiva</h2>
+      <label class="setting-option">
+        <input id="showOvalGuide" type="checkbox" checked />
+        Guía de óvalo clásico
+      </label>
+      <label class="setting-option">
+        <input id="passiveOnly" type="checkbox" checked />
+        Modo pasivo únicamente
+      </label>
+      <div class="challenge-options" aria-label="Retos activos">
+        <label class="setting-option">
+          <input class="active-challenge" type="checkbox" value="BLINK" disabled />
+          Parpadeo
+        </label>
+        <label class="setting-option">
+          <input class="active-challenge" type="checkbox" value="TURN_LEFT" disabled />
+          Giro izquierda
+        </label>
+        <label class="setting-option">
+          <input class="active-challenge" type="checkbox" value="TURN_RIGHT" disabled />
+          Giro derecha
+        </label>
+        <label class="setting-option">
+          <input class="active-challenge" type="checkbox" value="ZOOM_IN" disabled />
+          Acercamiento
+        </label>
+      </div>
+    </section>
     <div class="controls">
       <button id="btnStart">Activar cámara</button>
       <button id="btnCheck" disabled>Probar vida</button>
@@ -130,7 +165,39 @@
 
     const jsonOutput = document.getElementById('jsonOutput');
 
-    const aletheia = new AletheiaClient({ frameCount: 6, intervalMs: 250 });
+    const showOvalGuide = document.getElementById('showOvalGuide');
+    const passiveOnly = document.getElementById('passiveOnly');
+    const challengeOptions = [...document.querySelectorAll('.active-challenge')];
+    let aletheia = new AletheiaClient({ frameCount: 6, intervalMs: 250 });
+
+    function updateConfiguration() {
+      challengeOptions.forEach(option => {
+        option.disabled = passiveOnly.checked;
+      });
+      const activeChallenges = passiveOnly.checked
+        ? []
+        : challengeOptions.filter(option => option.checked).map(option => option.value);
+      const modeProfile = passiveOnly.checked
+        ? 'passive'
+        : activeChallenges.length
+          ? 'active_challenges'
+          : showOvalGuide.checked ? 'oval' : 'passive';
+      aletheia.configure({
+        showOvalGuide: showOvalGuide.checked,
+        modeProfile,
+        activeChallenges
+      });
+    }
+
+    [showOvalGuide, passiveOnly, ...challengeOptions].forEach(input => {
+      input.addEventListener('change', () => {
+        if (input.classList.contains('active-challenge') && input.checked) {
+          passiveOnly.checked = false;
+        }
+        updateConfiguration();
+      });
+    });
+    updateConfiguration();
 
     const ATTACK_LABELS = {
       'NONE': 'Persona real',

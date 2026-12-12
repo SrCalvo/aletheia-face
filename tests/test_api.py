@@ -8,6 +8,7 @@ if str(SERVER_DIR) not in sys.path:
 
 from fastapi.testclient import TestClient
 from api.main import app
+from processing.engine import AletheiaEngine
 
 client = TestClient(app)
 
@@ -40,6 +41,32 @@ def test_liveness_analyze_empty_frames():
     assert "borderScore" in liveness["metrics"]
     assert isinstance(liveness["reasons"], list)
     assert len(liveness["reasons"]) > 0
+
+
+def test_liveness_challenge_evaluation():
+    engine = AletheiaEngine()
+    challenges = ["TURN_LEFT", "TURN_RIGHT", "ZOOM_IN", "BLINK"]
+    face_boxes = [(80, 20, 40, 40), (70, 20, 50, 50), (90, 20, 45, 45)]
+
+    passed, completed = engine._evaluate_challenges(
+        challenges, face_boxes, [2, 0, 2], [(640, 480)] * 3
+    )
+
+    assert passed is True
+    assert completed == challenges
+
+
+def test_liveness_challenges_report_failure_without_face():
+    response = client.post(
+        "/api/v1/liveness/analyze",
+        json={"frames": [], "challenges": ["TURN_LEFT"], "captureEvidence": False},
+    )
+
+    assert response.status_code == 200
+    metrics = response.json()["liveness"]["metrics"]
+    assert metrics["challengePassed"] is False
+    assert metrics["challengesCompleted"] == []
+    assert metrics["faceInOval"] is False
 
 
 def test_liveness_analyze_synthetic_image_without_face():

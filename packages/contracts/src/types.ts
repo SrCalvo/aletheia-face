@@ -2,7 +2,7 @@ export type LivenessDecision = 'LIVE' | 'SPOOF' | 'UNCERTAIN';
 
 export type AttackType = 'NONE' | 'PRINTED_PHOTO' | 'SCREEN_REPLAY' | 'STATIC_ATTACK' | 'UNKNOWN';
 
-export type ChallengeType = 'BLINK' | 'TURN_LEFT' | 'TURN_RIGHT' | 'SMILE' | 'NONE';
+export type ChallengeType = 'BLINK' | 'TURN_LEFT' | 'TURN_RIGHT' | 'ZOOM_IN' | 'SMILE' | 'NONE';
 
 export type ExecutionMode = 'local' | 'hybrid';
 
@@ -12,6 +12,8 @@ export interface AletheiaConfig {
   activeChallenges?: ChallengeType[];
   captureEvidence?: boolean;
   minConfidenceScore?: number;
+  showOvalGuide?: boolean;
+  modeProfile?: 'passive' | 'oval' | 'active_challenges';
 }
 
 export interface LivenessMetrics {
@@ -21,6 +23,8 @@ export interface LivenessMetrics {
   borderScore: number;
   faceDetected: boolean;
   challengePassed?: boolean;
+  challengesCompleted?: ChallengeType[];
+  faceInOval?: boolean;
 }
 
 export interface AletheiaEvidence {

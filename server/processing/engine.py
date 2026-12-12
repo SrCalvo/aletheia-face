@@ -14,6 +14,8 @@ class AletheiaEngine:
     def __init__(self):
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
         self.face_cascade = cv2.CascadeClassifier(cascade_path)
+        eye_cascade_path = cv2.data.haarcascades + "haarcascade_eye.xml"
+        self.eye_cascade = cv2.CascadeClassifier(eye_cascade_path)
 
     def _decode_base64_image(self, data_url: str) -> Optional[np.ndarray]:
         try:
@@ -122,12 +124,58 @@ class AletheiaEngine:
 
         return round(float(max_border_score), 4)
 
-    def analyze_session(self, frames_b64: List[str]) -> Dict[str, Any]:
+    def _evaluate_challenges(
+        self,
+        challenges: List[str],
+        face_boxes: List[Tuple[int, int, int, int]],
+        eye_counts: List[int],
+        face_frame_sizes: List[Tuple[int, int]],
+    ) -> Tuple[bool, List[str]]:
+        requested = set(challenges)
+        supported = {"TURN_LEFT", "TURN_RIGHT", "ZOOM_IN", "BLINK"}
+        completed = []
+        if not face_boxes:
+            return not requested, completed
+
+        centers = [
+            (x + width / 2) / max(frame_width, 1)
+            for (x, _, width, _), (frame_width, _) in zip(face_boxes, face_frame_sizes)
+        ]
+        scales = [
+            width / max(frame_width, 1)
+            for (_, _, width, _), (frame_width, _) in zip(face_boxes, face_frame_sizes)
+        ]
+        first_scale = max(scales[0], 1e-8)
+        zoom_ratio = max(scales) / first_scale
+
+        if "TURN_LEFT" in requested and (centers[0] - min(centers)) / first_scale >= 0.12:
+            completed.append("TURN_LEFT")
+        if "TURN_RIGHT" in requested and (max(centers) - centers[0]) / first_scale >= 0.12:
+            completed.append("TURN_RIGHT")
+        if "ZOOM_IN" in requested and zoom_ratio >= 1.15:
+            completed.append("ZOOM_IN")
+        if "BLINK" in requested and any(
+            before >= 2 and after < 2
+            for before, after in zip(eye_counts, eye_counts[1:])
+        ):
+            completed.append("BLINK")
+
+        completed = [challenge for challenge in challenges if challenge in completed]
+        return requested.issubset(supported) and requested.issubset(completed), completed
+
+    def analyze_session(
+        self, frames_b64: List[str], challenges: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        challenges = challenges or []
         gray_frames = []
         bgr_frames = []
         face_rois_gray = []
         face_rois_bgr = []
         face_boxes = []
+        face_frame_indices = []
+        face_frame_sizes = []
+        eye_counts = []
+        frame_sizes = []
 
         for b64 in frames_b64:
             img = self._decode_base64_image(b64)
@@ -136,6 +184,7 @@ class AletheiaEngine:
             bgr_frames.append(img)
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
             gray_frames.append(gray)
+            frame_sizes.append((img.shape[1], img.shape[0]))
 
             faces = self.face_cascade.detectMultiScale(
                 gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60)
@@ -144,10 +193,20 @@ class AletheiaEngine:
                 max_face = max(faces, key=lambda r: r[2] * r[3])
                 x, y, w, h = max_face
                 face_boxes.append((x, y, w, h))
+                face_frame_indices.append(len(gray_frames) - 1)
+                face_frame_sizes.append((img.shape[1], img.shape[0]))
                 face_rois_gray.append(gray[y : y + h, x : x + w])
                 face_rois_bgr.append(img[y : y + h, x : x + w])
+                eye_region = gray[y : y + int(h * 0.6), x : x + w]
+                detected_eyes = self.eye_cascade.detectMultiScale(
+                    eye_region, scaleFactor=1.1, minNeighbors=4, minSize=(12, 12)
+                )
+                eye_counts.append(len(detected_eyes))
 
         if not face_rois_gray:
+            challenge_passed, challenges_completed = self._evaluate_challenges(
+                challenges, [], [], []
+            )
             return {
                 "result": "UNCERTAIN",
                 "attackType": "UNKNOWN",
@@ -158,6 +217,9 @@ class AletheiaEngine:
                     "screenGlareScore": 0.0,
                     "borderScore": 0.0,
                     "faceDetected": False,
+                    "faceInOval": False,
+                    "challengePassed": challenge_passed,
+                    "challengesCompleted": challenges_completed,
                 },
                 "reasons": ["No se detectó ningún rostro en la secuencia de imágenes."],
             }
@@ -173,6 +235,22 @@ class AletheiaEngine:
         avg_glare = round(float(np.mean(glare_scores)), 4) if glare_scores else 0.0
         avg_border = round(float(np.mean(border_scores)), 4) if border_scores else 0.0
         motion_score = self._analyze_motion(gray_frames)
+        in_oval = []
+        for box, frame_index in zip(face_boxes, face_frame_indices):
+            x, y, width, height = box
+            frame_width, frame_height = frame_sizes[frame_index]
+            center_x = x + width / 2
+            center_y = y + height / 2
+            in_oval.append(
+                abs(center_x - frame_width / 2) <= frame_width * 0.12
+                and abs(center_y - frame_height * 0.47) <= frame_height * 0.12
+                and frame_width * 0.22 <= width <= frame_width * 0.65
+                and frame_height * 0.30 <= height <= frame_height * 0.85
+            )
+        face_in_oval = any(in_oval)
+        challenge_passed, challenges_completed = self._evaluate_challenges(
+            challenges, face_boxes, eye_counts, face_frame_sizes
+        )
 
         raw_score = (avg_texture * 0.50) + (motion_score * 0.50)
 
@@ -228,6 +306,9 @@ class AletheiaEngine:
                 "screenGlareScore": avg_glare,
                 "borderScore": avg_border,
                 "faceDetected": True,
+                "faceInOval": face_in_oval,
+                "challengePassed": challenge_passed,
+                "challengesCompleted": challenges_completed,
             },
             "reasons": reasons,
         }
