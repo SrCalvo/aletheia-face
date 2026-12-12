@@ -103,7 +103,7 @@ def test_rigidly_moving_printed_face_is_penalized():
         frame[40:136, offset : offset + 96] = face_roi
         gray_frames.append(frame)
 
-    motion_score, rigid_motion = engine._analyze_motion_details(
+    motion_score, internal_face_motion, rigid_motion = engine._analyze_motion_details(
         gray_frames, [face_roi, face_roi, face_roi]
     )
 
