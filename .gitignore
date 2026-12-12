@@ -1,0 +1,27 @@
+# Dependencias y builds
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Modelos pesados y evidencias de prueba
+*.onnx
+*.pt
+*.mlmodel
+*.tflite
+evidence/
+
+# Entorno y sistema
+.env
+.DS_Store
+.idea/
+.vscode/
+
+# Android Studio y compilación móvil
+.gradle/
+local.properties
+*.iml
+

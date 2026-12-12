@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aletheia Face — Demo Web y Android</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+    .card { background: #1e293b; padding: 20px; border-radius: 16px; max-width: 480px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+    h1 { font-size: 1.35rem; margin: 0 0 4px 0; text-align: center; }
+    p.sub { font-size: 0.85rem; color: #94a3b8; text-align: center; margin: 0 0 14px 0; }
+    video { width: 100%; border-radius: 12px; background: #000; transform: scaleX(-1); }
+    .controls { display: flex; gap: 10px; margin-top: 14px; }
+    button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+    #btnStart { background: #3b82f6; color: white; }
+    #btnCheck { background: #10b981; color: white; }
+    #btnCheck:disabled { background: #475569; cursor: not-allowed; }
+    pre { background: #020617; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 0.85rem; margin-top: 14px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: bold; margin-top: 10px; }
+    .LIVE { background: #059669; }
+    .SPOOF { background: #dc2626; }
+    .UNCERTAIN { background: #d97706; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Aletheia Face</h1>
+    <p class="sub">Open-Source Face Anti-Spoofing &amp; Liveness Detection</p>
+    <video id="video" playsinline muted></video>
+    <div class="controls">
+      <button id="btnStart">Activar cámara</button>
+      <button id="btnCheck" disabled>Probar vida</button>
+    </div>
+    <div id="verdict"></div>
+    <pre id="output">Esperando captura...</pre>
+  </div>
+
+  <script type="module">
+    import { AletheiaClient } from '/sdk/aletheia.js';
+
+    const video = document.getElementById('video');
+    const btnStart = document.getElementById('btnStart');
+    const btnCheck = document.getElementById('btnCheck');
+    const output = document.getElementById('output');
+    const verdict = document.getElementById('verdict');
+
+    const aletheia = new AletheiaClient({ frameCount: 6, intervalMs: 250 });
+
+    btnStart.addEventListener('click', async () => {
+      try {
+        await aletheia.startCamera(video);
+        btnCheck.disabled = false;
+        output.textContent = 'Cámara lista. Presiona "Probar vida".';
+      } catch (err) {
+        output.textContent = 'Error: ' + err.message;
+      }
+    });
+
+    btnCheck.addEventListener('click', async () => {
+      btnCheck.disabled = true;
+      verdict.innerHTML = '';
+      output.textContent = 'Analizando fotogramas (muévete ligeramente)...';
+      try {
+        const result = await aletheia.captureAndAnalyze(video);
+        const decision = result.liveness.result;
+        verdict.innerHTML = `<span class="badge ${decision}">Resultado: ${decision} (Score: ${result.liveness.score})</span>`;
+        output.textContent = JSON.stringify(result, null, 2);
+      } catch (err) {
+        output.textContent = 'Error: ' + err.message;
+      } finally {
+        btnCheck.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
