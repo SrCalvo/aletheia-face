@@ -21,6 +21,66 @@ Su responsabilidad termina al entregar el veredicto de prueba de vida (`LIVE`, `
 
 ---
 
+
+## 🧠 Arquitectura del Sistema (Mermaid)
+
+Aletheia Face está diseñado con una arquitectura cliente-servidor para proteger la propiedad intelectual del algoritmo y evitar el *reverse engineering* (Ingeniería Inversa) en aplicaciones móviles o web.
+
+```mermaid
+graph TD
+    subgraph Client [Cliente (Cualquier Dispositivo)]
+        A[Web Browser / HTML5]
+        B[App Android / iOS]
+        C[Desktop App]
+    end
+
+    subgraph Backend [Servidor Backend]
+        API[FastAPI Endpoint]
+        ENG[Aletheia Engine v1.0.0]
+
+        API -->|Fotogramas Base64| ENG
+        ENG -->|Métricas & Veredicto| API
+    end
+
+    A -->|HTTPS POST| API
+    B -->|HTTPS POST| API
+    C -->|HTTPS POST| API
+
+    subgraph Processing [Fases de Análisis Biométrico]
+        ENG --> F1[Detección de Rostro YuNet/ONNX]
+        F1 --> F2[Análisis de Textura y Frecuencias Moiré]
+        F2 --> F3[Flujo Óptico 3D Farneback]
+        F3 --> F4[Detección de Reflejos y Bordes]
+        F4 --> F5[Validación de Retos Activos]
+    end
+```
+
+## 🔄 Flujo de Captura y Verificación
+
+El siguiente diagrama de secuencia detalla cómo los clientes (Web/Mobile) interactúan con la API para realizar una prueba de vida a prueba de *Replay Attacks* gracias a los tokens de sesión dinámicos.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as Usuario
+    participant App as App / Cliente Web
+    participant API as FastAPI (Servidor)
+    participant Engine as Motor Biométrico
+
+    User->>App: Inicia Verificación Facial
+    App->>API: POST /api/v1/liveness/session
+    API-->>App: Retorna challengeToken y lista de retos (ej. BLINK)
+    App-->>User: Muestra instrucciones (ej. "Parpadee")
+    User->>App: Realiza el movimiento en cámara
+    App->>App: Extrae fotogramas clave
+    App->>API: POST /api/v1/liveness/analyze (Frames + Token)
+    API->>Engine: analyze_session(frames, token)
+    Engine->>Engine: Evalúa Micro-Textura, Flujo 3D y Retos
+    Engine-->>API: Resultado (LIVE / SPOOF)
+    API-->>App: JSON con Veredicto y Métricas de Confianza
+    App-->>User: Éxito / Rechazo
+```
+
 ## 🏗️ Arquitectura del Monorrepositorio
 
 | Directorio | Descripción |
